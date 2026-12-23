@@ -86,7 +86,9 @@ void StudioSpringReverbAudioProcessorEditor::ScaledContentView::paint (juce::Gra
 
         g.setColour (rackui::Colors::textSecondary.withAlpha (0.85f));
         g.setFont (juce::Font (juce::FontOptions (8.5f, juce::Font::bold)));
-        g.drawText ("HABA THE JUT  •  MULTI-TANK", owner.brandArea.withTop (owner.brandArea.getY() + 18.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("HABA THE JUT  \xe2\x80\xa2  MULTI-TANK")),
+                    owner.brandArea.withTop (owner.brandArea.getY() + 18.0f).toNearestInt(),
+                    juce::Justification::centredLeft, false);
     }
 
     // Subtle hairline separator under top rack bar
