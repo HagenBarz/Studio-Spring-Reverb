@@ -2,9 +2,12 @@
 Builds/
 JuceLibraryCode/
 
-# CMake / generic build directories
+# CMake / generic build & packaging directories
 build/
 cmake-build-*/
+_deps/
+dist/
+JUCE/
 
 # Compiled binaries, objects & plugin bundles
 *.o

@@ -44,6 +44,14 @@
  #define SPRINGDSP_USE_SSE2 0
 #endif
 
+#if defined(_MSC_VER)
+ #define SPRINGDSP_RESTRICT __restrict
+#elif defined(__GNUC__) || defined(__clang__)
+ #define SPRINGDSP_RESTRICT __restrict__
+#else
+ #define SPRINGDSP_RESTRICT
+#endif
+
 namespace springdsp
 {
 
@@ -205,7 +213,7 @@ public:
         return y;
     }
 
-    inline void processBlock (float* __restrict__ data, int numSamples) noexcept
+    inline void processBlock (float* SPRINGDSP_RESTRICT data, int numSamples) noexcept
     {
         const float lb0 = b0, lb1 = b1, lb2 = b2;
         const float la1 = a1, la2 = a2;
@@ -330,12 +338,12 @@ public:
 
     // Read a contiguous future sub-block matching sample-by-sample push-then-read
     // for a constant delay across the sub-block (requires delaySamples > numSamples).
-    inline void readBlockFixed (float* __restrict__ dst, int numSamples, float delaySamples) const noexcept
+    inline void readBlockFixed (float* SPRINGDSP_RESTRICT dst, int numSamples, float delaySamples) const noexcept
     {
         delaySamples = juce::jlimit (1.0f, static_cast<float> (mask - 2), delaySamples);
         const int   dInt = static_cast<int> (delaySamples);
         const float frac = delaySamples - static_cast<float> (dInt);
-        const float* __restrict__ buf = buffer.data();
+        const float* SPRINGDSP_RESTRICT buf = buffer.data();
         const int m = mask;
         int idx0 = (writeIdx + 1 - dInt) & m;
 
@@ -350,14 +358,14 @@ public:
     }
 
     // Read a sub-block with per-sample modulated delay matching push-then-read.
-    inline void readBlockModulated (float* __restrict__ dst,
+    inline void readBlockModulated (float* SPRINGDSP_RESTRICT dst,
                                     int numSamples,
                                     float baseDelay,
-                                    const float* __restrict__ modSamples,
+                                    const float* SPRINGDSP_RESTRICT modSamples,
                                     float modScale) const noexcept
     {
         const float maxD = static_cast<float> (mask - 2);
-        const float* __restrict__ buf = buffer.data();
+        const float* SPRINGDSP_RESTRICT buf = buffer.data();
         const int m = mask;
         const int wBase = writeIdx + 1;
 
@@ -413,10 +421,10 @@ public:
         return y;
     }
 
-    inline void processBlock (float* __restrict__ data, int numSamples, int delaySamples, float g) noexcept
+    inline void processBlock (float* SPRINGDSP_RESTRICT data, int numSamples, int delaySamples, float g) noexcept
     {
         delaySamples = juce::jlimit (1, mask - 1, delaySamples);
-        float* __restrict__ buf = buffer.data();
+        float* SPRINGDSP_RESTRICT buf = buffer.data();
         const int m = mask;
         int wIdx = writeIdx;
 
@@ -474,7 +482,7 @@ public:
         return sig;
     }
 
-    void processBlock (float* __restrict__ data, int numSamples, int numStages, float a) noexcept
+    void processBlock (float* SPRINGDSP_RESTRICT data, int numSamples, int numStages, float a) noexcept
     {
         const int total = juce::jlimit (0, MaxStages, numStages);
         int s = 0;
@@ -519,8 +527,8 @@ public:
 
     // Stereo-paired block processing: computes Left & Right slinky cascades simultaneously
     // in 8-stage register-fused SSE2 passes (portable fallback on non-SSE2 targets).
-    static void processStereoPair (FirstOrderSlinkyChain& chainL, float* __restrict__ dataL, float aL,
-                                   FirstOrderSlinkyChain& chainR, float* __restrict__ dataR, float aR,
+    static void processStereoPair (FirstOrderSlinkyChain& chainL, float* SPRINGDSP_RESTRICT dataL, float aL,
+                                   FirstOrderSlinkyChain& chainR, float* SPRINGDSP_RESTRICT dataR, float aR,
                                    int numSamples, int numStages) noexcept
     {
        #if SPRINGDSP_USE_SSE2
@@ -604,7 +612,7 @@ public:
         lastK = 0;
     }
 
-    void processBlock (float* __restrict__ data, int numSamples, int numStages, int delayK, float coeffA) noexcept
+    void processBlock (float* SPRINGDSP_RESTRICT data, int numSamples, int numStages, int delayK, float coeffA) noexcept
     {
         const int stagesToRun = juce::jlimit (0, MaxStages, numStages);
         const int k           = juce::jlimit (1, MaxDelayK - 1, delayK);
@@ -625,15 +633,15 @@ public:
         while (offset < numSamples)
         {
             const int N = std::min (kMaxChunk, numSamples - offset);
-            float* __restrict__ pData = data + offset;
+            float* SPRINGDSP_RESTRICT pData = data + offset;
 
             int s = 0;
             for (; s + 3 < stagesToRun; s += 4)
             {
-                float* __restrict__ h0 = stageHist.data() + static_cast<size_t> ((s + 0) * k);
-                float* __restrict__ h1 = stageHist.data() + static_cast<size_t> ((s + 1) * k);
-                float* __restrict__ h2 = stageHist.data() + static_cast<size_t> ((s + 2) * k);
-                float* __restrict__ h3 = stageHist.data() + static_cast<size_t> ((s + 3) * k);
+                float* SPRINGDSP_RESTRICT h0 = stageHist.data() + static_cast<size_t> ((s + 0) * k);
+                float* SPRINGDSP_RESTRICT h1 = stageHist.data() + static_cast<size_t> ((s + 1) * k);
+                float* SPRINGDSP_RESTRICT h2 = stageHist.data() + static_cast<size_t> ((s + 2) * k);
+                float* SPRINGDSP_RESTRICT h3 = stageHist.data() + static_cast<size_t> ((s + 3) * k);
 
                 for (int i = 0; i < k; ++i)
                 {
@@ -662,7 +670,7 @@ public:
 
             for (; s < stagesToRun; ++s)
             {
-                float* __restrict__ h0 = stageHist.data() + static_cast<size_t> (s * k);
+                float* SPRINGDSP_RESTRICT h0 = stageHist.data() + static_cast<size_t> (s * k);
                 for (int i = 0; i < k; ++i)
                     w0[i] = h0[i];
 
@@ -771,11 +779,11 @@ public:
     // Paired Left+Right sub-block processing: runs both 104-stage slinky cascades in parallel via SSE2!
     static void processStereoPair (SpringAttackTwangUnit& unitL,
                                    SpringAttackTwangUnit& unitR,
-                                   const float* __restrict__ inL,
-                                   const float* __restrict__ inR,
-                                   float* __restrict__ outL,
-                                   float* __restrict__ outR,
-                                   const float* __restrict__ kickMod,
+                                   const float* SPRINGDSP_RESTRICT inL,
+                                   const float* SPRINGDSP_RESTRICT inR,
+                                   float* SPRINGDSP_RESTRICT outL,
+                                   float* SPRINGDSP_RESTRICT outR,
+                                   const float* SPRINGDSP_RESTRICT kickMod,
                                    bool kickActive,
                                    int numSamples,
                                    float decaySec,
@@ -816,8 +824,8 @@ public:
     }
 
 private:
-    inline void readDelayStage (float* __restrict__ dispBuf,
-                                const float* __restrict__ kickMod,
+    inline void readDelayStage (float* SPRINGDSP_RESTRICT dispBuf,
+                                const float* SPRINGDSP_RESTRICT kickMod,
                                 bool kickActive,
                                 float kickScale,
                                 int numSamples) const noexcept
@@ -828,10 +836,10 @@ private:
             delayLine.readBlockFixed (dispBuf, numSamples, delaySamples);
     }
 
-    inline void finishBlockStage (const float* __restrict__ in,
-                                  float* __restrict__ out,
-                                  float* __restrict__ dispBuf,
-                                  const float* __restrict__ kickMod,
+    inline void finishBlockStage (const float* SPRINGDSP_RESTRICT in,
+                                  float* SPRINGDSP_RESTRICT out,
+                                  float* SPRINGDSP_RESTRICT dispBuf,
+                                  const float* SPRINGDSP_RESTRICT kickMod,
                                   bool kickActive,
                                   float kickScale,
                                   int numSamples,
@@ -945,8 +953,8 @@ public:
         warmthLP.reset();
     }
 
-    inline void processBlock (const float* __restrict__ in,
-                              float* __restrict__ out,
+    inline void processBlock (const float* SPRINGDSP_RESTRICT in,
+                              float* SPRINGDSP_RESTRICT out,
                               int numSamples,
                               float driveNorm) noexcept
     {
@@ -1225,9 +1233,9 @@ public:
 
     // Phase 1 of sub-block: read both delay lines (samples from > 400 samples ago),
     // run SIMD-friendly block dispersion & damping, produce outSig and outFb.
-    inline void processReadPhase (float* __restrict__ outSig,
-                                  float* __restrict__ outFb,
-                                  const float* __restrict__ kickMod,
+    inline void processReadPhase (float* SPRINGDSP_RESTRICT outSig,
+                                  float* SPRINGDSP_RESTRICT outFb,
+                                  const float* SPRINGDSP_RESTRICT kickMod,
                                   bool kickActive,
                                   float kickScale,
                                   int numSamples,

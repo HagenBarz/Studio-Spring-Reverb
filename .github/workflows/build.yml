@@ -1,0 +1,244 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      version_label:
+        description: 'Version label for packaged archives (defaults to v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  JUCE_GIT_TAG: "9.0.6"
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-24.04
+            platform_id: linux-x86_64
+            archive_ext: tar.gz
+          - name: Windows x64
+            os: windows-2022
+            platform_id: windows-x64
+            archive_ext: zip
+          - name: macOS Universal
+            os: macos-15
+            platform_id: macos-universal
+            archive_ext: zip
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version label
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/}"
+          elif [[ -n "${{ github.event.inputs.version_label }}" ]]; then
+            VER="${{ github.event.inputs.version_label }}"
+          else
+            CMAKE_VER=$(sed -n 's/^project(StudioSpringReverb VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+            VER="v${CMAKE_VER:-1.0.0}"
+          fi
+          echo "label=${VER}" >> "$GITHUB_OUTPUT"
+          echo "archive_base=Studio-Spring-Reverb-${VER}-${{ matrix.platform_id }}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libasound2-dev \
+            libcurl4-openssl-dev \
+            libfreetype-dev \
+            libfontconfig1-dev \
+            libgl1-mesa-dev \
+            libgles2-mesa-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libx11-dev \
+            libxcomposite-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxi-dev \
+            libxinerama-dev \
+            libxrandr-dev \
+            libxrender-dev
+
+      - name: Cache JUCE source
+        id: cache-juce
+        uses: actions/cache@v4
+        with:
+          path: _deps/JUCE
+          key: juce-src-${{ env.JUCE_GIT_TAG }}
+
+      - name: Clone JUCE ${{ env.JUCE_GIT_TAG }}
+        if: steps.cache-juce.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "${JUCE_GIT_TAG}" https://github.com/juce-framework/JUCE.git _deps/JUCE
+
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DJUCE_DIR="${GITHUB_WORKSPACE}/_deps/JUCE"
+
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DJUCE_DIR="$env:GITHUB_WORKSPACE/_deps/JUCE"
+
+      - name: Configure (macOS Universal)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0" \
+            -DJUCE_DIR="${GITHUB_WORKSPACE}/_deps/JUCE"
+
+      - name: Build Release targets
+        shell: bash
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Package release archive & SHA256 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          BASE="${{ steps.version.outputs.archive_base }}"
+          STAGE="dist/${BASE}"
+          ART="build/StudioSpringReverb_artefacts/Release"
+          mkdir -p "${STAGE}"
+          cp -r "${ART}/VST3/Studio Spring Reverb.vst3" "${STAGE}/"
+          cp -r "${ART}/LV2/Studio Spring Reverb.lv2" "${STAGE}/"
+          cp "${ART}/Standalone/Studio Spring Reverb" "${STAGE}/"
+          cp LICENSE README.md "${STAGE}/"
+          (cd dist && tar -czf "${BASE}.tar.gz" "${BASE}")
+          (cd dist && sha256sum "${BASE}.tar.gz" > "${BASE}.sha256")
+          cat "dist/${BASE}.sha256"
+
+      - name: Package release archive & SHA256 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $Base  = "${{ steps.version.outputs.archive_base }}"
+          $Stage = "dist/$Base"
+          $Art   = "build/StudioSpringReverb_artefacts/Release"
+          New-Item -ItemType Directory -Force -Path $Stage | Out-Null
+          Copy-Item -Recurse "$Art/VST3/Studio Spring Reverb.vst3" "$Stage/"
+          Copy-Item -Recurse "$Art/LV2/Studio Spring Reverb.lv2" "$Stage/"
+          Copy-Item "$Art/Standalone/Studio Spring Reverb.exe" "$Stage/"
+          Copy-Item LICENSE, README.md "$Stage/"
+          Compress-Archive -Path $Stage -DestinationPath "dist/$Base.zip" -Force
+          $Hash = (Get-FileHash -Algorithm SHA256 "dist/$Base.zip").Hash.ToLower()
+          "$Hash  $Base.zip" | Out-File -FilePath "dist/$Base.sha256" -Encoding ascii -NoNewline
+          "`n" | Out-File -FilePath "dist/$Base.sha256" -Encoding ascii -Append -NoNewline
+          Get-Content "dist/$Base.sha256"
+
+      - name: Ad-hoc codesign & package release archive & SHA256 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          BASE="${{ steps.version.outputs.archive_base }}"
+          STAGE="dist/${BASE}"
+          ART="build/StudioSpringReverb_artefacts/Release"
+          mkdir -p "${STAGE}"
+          cp -r "${ART}/VST3/Studio Spring Reverb.vst3" "${STAGE}/"
+          cp -r "${ART}/AU/Studio Spring Reverb.component" "${STAGE}/"
+          cp -r "${ART}/LV2/Studio Spring Reverb.lv2" "${STAGE}/"
+          cp -r "${ART}/Standalone/Studio Spring Reverb.app" "${STAGE}/"
+          cp LICENSE README.md "${STAGE}/"
+
+          # Ad-hoc sign all Mach-O bundles so Apple Silicon & Intel hosts can load them
+          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.vst3"
+          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.component"
+          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.lv2"
+          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.app"
+
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent "${BASE}" "${BASE}.zip")
+          (cd dist && shasum -a 256 "${BASE}.zip" > "${BASE}.sha256")
+          cat "dist/${BASE}.sha256"
+
+      - name: Upload platform build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.archive_base }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Studio Spring Reverb ${{ github.ref_name }}
+          generate_release_notes: false
+          body: |
+            ## Studio Spring Reverb ${{ github.ref_name }}
+
+            Cross-platform physical-modeling multi-tank spring reverb audio plugin built with C++17 and JUCE.
+
+            ### Downloads
+
+            | Platform | Formats Included | Archive |
+            | :--- | :--- | :--- |
+            | **Linux (x86_64)** | VST3, LV2, Standalone | `Studio-Spring-Reverb-${{ github.ref_name }}-linux-x86_64.tar.gz` |
+            | **Windows (x64)** | VST3, LV2, Standalone | `Studio-Spring-Reverb-${{ github.ref_name }}-windows-x64.zip` |
+            | **macOS (Universal: Apple Silicon & Intel)** | VST3, AU, LV2, Standalone | `Studio-Spring-Reverb-${{ github.ref_name }}-macos-universal.zip` |
+
+            ### Installation
+
+            - **Linux:** Copy `.vst3` to `~/.vst3/` and `.lv2` to `~/.lv2/`.
+            - **Windows:** Copy `.vst3` to `C:\Program Files\Common Files\VST3\` and `.lv2` to `C:\Program Files\Common Files\LV2\`.
+            - **macOS:** Copy `.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, `.component` to `~/Library/Audio/Plug-Ins/Components/`, and `.lv2` to `~/Library/Audio/Plug-Ins/LV2/`.
+              *(macOS builds are ad-hoc signed without Apple notarization; if Gatekeeper blocks loading, run `xattr -cr` on the extracted plugin bundles.)*
+
+            ### Verification
+
+            Each archive includes a matching `.sha256` checksum file (for example: `sha256sum -c Studio-Spring-Reverb-${{ github.ref_name }}-linux-x86_64.sha256`).
+          files: |
+            release-assets/*.tar.gz
+            release-assets/*.zip
+            release-assets/*.sha256

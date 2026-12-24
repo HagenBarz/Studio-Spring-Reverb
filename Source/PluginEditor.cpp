@@ -218,12 +218,12 @@ void StudioSpringReverbAudioProcessorEditor::showSavePresetDialog()
         suggestedFile,
         "*.xml");
 
-    constexpr int flags = juce::FileBrowserComponent::saveMode
-                        | juce::FileBrowserComponent::canSelectFiles
-                        | juce::FileBrowserComponent::warnAboutOverwriting;
+    constexpr int chooserFlags = juce::FileBrowserComponent::saveMode
+                               | juce::FileBrowserComponent::canSelectFiles
+                               | juce::FileBrowserComponent::warnAboutOverwriting;
 
     juce::Component::SafePointer<StudioSpringReverbAudioProcessorEditor> safeThis (this);
-    fileChooser->launchAsync (flags, [safeThis] (const juce::FileChooser& fc)
+    fileChooser->launchAsync (chooserFlags, [safeThis] (const juce::FileChooser& fc)
     {
         if (safeThis == nullptr)
             return;
