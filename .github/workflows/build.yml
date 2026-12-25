@@ -172,11 +172,19 @@ jobs:
           cp -r "${ART}/Standalone/Studio Spring Reverb.app" "${STAGE}/"
           cp LICENSE README.md "${STAGE}/"
 
-          # Ad-hoc sign all Mach-O bundles so Apple Silicon & Intel hosts can load them
+          # Ad-hoc sign Apple bundles
           codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.vst3"
           codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.component"
-          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.lv2"
-          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.app"
+
+          # Sign Mach-O binaries inside the LV2 bundle (not the LV2 directory itself)
+          for bin in "${STAGE}/Studio Spring Reverb.lv2/"*.dylib \
+                     "${STAGE}/Studio Spring Reverb.lv2/"*.so; do
+            if [[ -f "${bin}" ]]; then
+              codesign --force --sign - "${bin}"
+            fi
+          done
+
+          codesign --force --deep --sign - "${STAGE}/Studio Spring Reverb.app"  
 
           (cd dist && ditto -c -k --sequesterRsrc --keepParent "${BASE}" "${BASE}.zip")
           (cd dist && shasum -a 256 "${BASE}.zip" > "${BASE}.sha256")
@@ -195,7 +203,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -213,7 +221,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Studio Spring Reverb ${{ github.ref_name }}
+          tag_name: ${{ inputs.version_label || github.ref_name }}
+          name: Studio Spring Reverb ${{ inputs.version_label || github.ref_name }}
           generate_release_notes: false
           body: |
             ## Studio Spring Reverb ${{ github.ref_name }}
