@@ -1,12 +1,12 @@
 # Studio Spring Reverb
 
+![Studio Spring Reverb User Interface](docs/screenshot.png)
+
+---
+
 **Studio Spring Reverb** is a cross-platform physical-modeling, multi-tank spring reverb audio plugin (**VST3**, **AU**, **LV2**, and **Standalone**) for **Linux**, **macOS (Apple Silicon & Intel Universal)**, and **Windows**, built with C++17 and [JUCE](https://juce.com/).
 
 It models three iconic mechanical spring tank topologies — from splashy vintage surf drip to lush studio torsional springs — complete with an asymmetric tube drive stage, a tactile **Mechanical Kick** exciter, a live animated **Spring Tank Visualizer** driven by 1D dispersive longitudinal wave physics, and an external XML preset browser inside a 19-inch studio rack UI.
-
-![Studio Spring Reverb UI](docs/screenshot.png)
-
----
 
 ## Features
 
@@ -26,29 +26,6 @@ It models three iconic mechanical spring tank topologies — from splashy vintag
   - Sub-block (64-sample) cache-friendly DSP with SSE2 optimization (portable fallback on ARM64) and automatic idle silence sleep.
 - **External XML Preset System**
   - Recursive folder-to-submenu preset browser with live rescanning, **6 curated factory presets** (auto-installed on first launch), **`SAVE`** dialog, and **`Restore Factory Presets`**.
-
----
-
-## Downloads & Installation
-
-Pre-built binaries for **Linux (x86_64)**, **Windows (x64)**, and **macOS (Universal: Apple Silicon & Intel)** are available on the [Releases](https://github.com/HagenBarz/Studio-Spring-Reverb/releases) page, each accompanied by a matching `.sha256` checksum file.
-
-| Platform | Formats Included | Plugin Install Paths |
-| :--- | :--- | :--- |
-| **Linux (x86_64)** | VST3, LV2, Standalone | `~/.vst3/`, `~/.lv2/` |
-| **Windows (x64)** | VST3, LV2, Standalone | `C:\Program Files\Common Files\VST3\`, `C:\Program Files\Common Files\LV2\` |
-| **macOS (Universal)** | VST3, AU, LV2, Standalone | `~/Library/Audio/Plug-Ins/VST3/`, `~/Library/Audio/Plug-Ins/Components/`, `~/Library/Audio/Plug-Ins/LV2/` |
-
-> **macOS note:** Release builds are ad-hoc signed without Apple notarization. If Gatekeeper blocks loading, clear the quarantine attribute on the extracted bundles:
-> ```bash
-> xattr -cr "Studio Spring Reverb.vst3" "Studio Spring Reverb.component" "Studio Spring Reverb.lv2" "Studio Spring Reverb.app"
-> ```
-
-### Verifying Checksums
-
-```bash
-sha256sum -c Studio-Spring-Reverb-v1.0.0-linux-x86_64.sha256
-```
 
 ---
 
@@ -75,41 +52,93 @@ On first launch, all factory presets are automatically exported into `Presets/Fa
 
 ---
 
+## Formats
+
+- VST3 (Linux, macOS, Windows)
+- LV2 (Linux, macOS, Windows)
+- AU (macOS)
+- Standalone (Linux, macOS, Windows)
+
+## Downloads & Installation
+
+Prebuilt binaries for **Linux (`x86_64`)**, **macOS (Universal `arm64` + `x86_64`, macOS 11+)**, and **Windows (`x86_64`)** are available on the [Releases](https://github.com/HagenBarz/Studio-Spring-Reverb/releases) page as `.zip` archives with matching `.sha256` checksum files.
+
+### Linux (`x86_64`)
+
+```bash
+unzip Studio-Spring-Reverb-vX.Y.Z-linux-x86_64.zip
+cd Studio-Spring-Reverb-vX.Y.Z-linux-x86_64
+./install.sh
+```
+
+Supports `--vst3-only`, `--lv2-only`, `--uninstall`, and `sudo ./install.sh --system`.
+
+Manual plugin folders:
+- **VST3:** `~/.vst3/Haba the Jut/`
+- **LV2:** `~/.lv2/`
+- **Standalone:** `~/.local/bin/Studio Spring Reverb`
+
+### macOS (Universal `arm64` + `x86_64`)
+
+```bash
+unzip Studio-Spring-Reverb-vX.Y.Z-macos-universal.zip
+cd Studio-Spring-Reverb-vX.Y.Z-macos-universal
+./install.sh
+```
+
+Release builds are ad-hoc signed (not Apple-notarized); `./install.sh` automatically clears `com.apple.quarantine`. Use `./install.sh --uninstall` to remove.
+
+Manual plugin folders:
+- **VST3:** `~/Library/Audio/Plug-Ins/VST3/Haba the Jut/`
+- **AU:** `~/Library/Audio/Plug-Ins/Components/`
+- **LV2:** `~/Library/Audio/Plug-Ins/LV2/`
+- **Standalone:** `/Applications/Studio Spring Reverb.app`
+
+### Windows (`x86_64`)
+
+Extract `Studio-Spring-Reverb-vX.Y.Z-windows-x86_64.zip` and right-click `install.bat` → **Run as administrator** (use `uninstall.bat` to remove).
+
+Manual plugin folders:
+- **VST3:** `C:\Program Files\Common Files\VST3\Haba the Jut\`
+- **LV2:** `C:\Program Files\Common Files\LV2\`
+- **Standalone:** `Standalone\Studio Spring Reverb.exe`
+
+### Verifying Checksums
+
+```bash
+# Linux
+sha256sum -c Studio-Spring-Reverb-vX.Y.Z-linux-x86_64.sha256
+
+# macOS
+shasum -a 256 -c Studio-Spring-Reverb-vX.Y.Z-macos-universal.sha256
+```
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\Studio-Spring-Reverb-vX.Y.Z-windows-x86_64.zip -Algorithm SHA256
+Get-Content .\Studio-Spring-Reverb-vX.Y.Z-windows-x86_64.sha256
+```
+
+---
+
 ## Building from Source
 
-### Prerequisites
-- **CMake 3.22+** and a **C++17** compiler (`g++`, `clang++`, or MSVC / Visual Studio 2022)
-- [JUCE](https://github.com/juce-framework/JUCE) 9.0.6 *(fetched automatically via CMake `FetchContent`, or pass `-DJUCE_DIR=/path/to/JUCE` to reuse a local checkout)*
-- **Linux development packages:** `build-essential cmake ninja-build pkg-config libasound2-dev libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libgles2-mesa-dev libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev`
+### CMake (Recommended, Cross-Platform)
 
-### Cross-Platform CMake Build
+Requirements:
 
-#### Linux
+- CMake 3.22+
+- A C++17 compiler (GCC/Clang on Linux, Xcode/Clang on macOS, MSVC on Windows)
+- JUCE 9 (fetched automatically via CMake `FetchContent`, or pass a local checkout via `-DJUCE_DIR=/path/to/JUCE`)
+
+Configure and build (Release):
+
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-```
-
-#### macOS (Universal: Apple Silicon & Intel)
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-cmake --build build --parallel
-```
-
-#### Windows (PowerShell / Visual Studio 2022)
-```powershell
-cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 ```
 
-Built artifacts are placed in `build/StudioSpringReverb_artefacts/Release/`. Pass `-DSTUDIO_SPRING_REVERB_COPY_PLUGIN=ON` if you want CMake to install the built plugins into your user plugin folders automatically.
-
-### Alternative: Projucer Build (Linux)
-1. Open `Studio Spring Reverb.jucer` in **Projucer**, point the module paths to your local JUCE checkout, and save.
-2. Run:
-   ```bash
-   make -C Builds/LinuxMakefile CONFIG=Release -j$(nproc)
-   ```
+The built plugins are written to `build/StudioSpringReverb_artefacts/Release/`. To automatically copy plugins to your plugin directories after building (including VST3 into `.../VST3/Haba the Jut/`), add `-DPLUGIN_COPY_AFTER_BUILD=ON`.
 
 ---
 
@@ -132,8 +161,23 @@ Source/
 
 ---
 
+## Credits & Third-Party Libraries
+
+- **[JUCE Framework](https://juce.com/) ([GitHub](https://github.com/juce-framework/JUCE))**  
+  Cross-platform C++ audio plugin and GUI framework by Raw Material Software Limited.  
+  *License: GNU General Public License v3.0 (GPL-3.0) / JUCE Commercial License.*
+
+- **[Steinberg VST3 Interface](https://www.steinberg.net/)**  
+  VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+---
+
 ## License
 
-Copyright (C) Haba the Jut ([hagenbarz.de](https://hagenbarz.de))
+Because this project uses the open-source edition of the **JUCE** framework, it is distributed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
 
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)** — see the [LICENSE](LICENSE) file for details.
+---
+
+## Author
+
+**Hagen Barz** – [hagenbarz.de](https://hagenbarz.de)
